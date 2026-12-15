@@ -4,14 +4,14 @@ export default function ExamResults({ questions, statuses, archetypes, onRetake,
 
   return (
     <div className="h-full overflow-auto bg-[#0c1016] text-[#e7edf5]">
-      <div className="mx-auto max-w-3xl px-6 py-12">
+      <div className="mx-auto max-w-3xl px-4 py-8 md:px-6 md:py-12">
         {timeUp && (
           <p className="mb-4 rounded-md border border-rose-800/70 bg-rose-950/50 px-3 py-2 text-sm font-medium text-rose-100">
             Time's Up — the 120-minute clock reached 00:00:00 and this attempt was submitted.
           </p>
         )}
         <p className="text-xs font-medium uppercase tracking-[0.22em] text-amber-200/80">Practice test results</p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">
           {passed}/{total} passed
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
@@ -21,12 +21,12 @@ export default function ExamResults({ questions, statuses, archetypes, onRetake,
 
         <div className="mt-6 flex flex-wrap gap-3">
           <button
-            className="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950"
+            className="w-full rounded-md bg-emerald-500 px-4 py-3 text-sm font-semibold text-emerald-950 md:w-auto md:py-2"
             onClick={onRetake}
           >
             Take another practice test
           </button>
-          <button className="rounded-md border border-[#314052] px-4 py-2 text-sm" onClick={onCover}>
+          <button className="w-full rounded-md border border-[#314052] px-4 py-3 text-sm md:w-auto md:py-2" onClick={onCover}>
             Back to cover page
           </button>
         </div>
@@ -37,7 +37,7 @@ export default function ExamResults({ questions, statuses, archetypes, onRetake,
             const status = statuses[index] || "unanswered";
             const passedRow = status === "passing";
             return (
-              <li key={`${question.id}-${index}`} className="flex items-center gap-3 bg-[#121820] px-4 py-3">
+              <li key={`${question.id}-${index}`} className="flex flex-col items-stretch gap-3 bg-[#121820] px-4 py-3 md:flex-row md:items-center">
                 <span
                   className={`w-16 shrink-0 rounded px-2 py-1 text-center text-xs font-medium ${
                     passedRow ? "bg-emerald-800 text-emerald-50" : "bg-rose-900/70 text-rose-100"
@@ -56,7 +56,7 @@ export default function ExamResults({ questions, statuses, archetypes, onRetake,
                   </div>
                 </div>
                 <button
-                  className="shrink-0 rounded border border-[#314052] px-2 py-1 text-xs"
+                  className="shrink-0 rounded border border-[#314052] px-3 py-2 text-xs md:px-2 md:py-1"
                   onClick={() => onReview(index)}
                 >
                   Open

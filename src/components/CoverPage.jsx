@@ -12,8 +12,8 @@ export default function CoverPage({
   const solvedPercent = totalCount ? Math.round((solvedCount / totalCount) * 100) : 0;
   return (
     <div className="h-full overflow-auto bg-[#0c1016] text-[#e7edf5]">
-      <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center px-6 py-16">
-        <div className="flex items-center justify-between gap-3">
+      <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center px-4 py-10 md:px-6 md:py-16">
+        <div className="flex flex-col items-start gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
           <p className="text-xs font-medium uppercase tracking-[0.22em] text-amber-200/80">
             Western Governors University · D335
           </p>
@@ -21,7 +21,7 @@ export default function CoverPage({
             {pythonReady ? "Python Ready" : "Loading Python..."}
           </span>
         </div>
-        <h1 className="mt-3 text-4xl font-semibold tracking-tight text-white">
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white md:text-4xl">
           Objective Assessment Practice Simulator
         </h1>
         <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">
@@ -31,7 +31,7 @@ export default function CoverPage({
           capitalization, and newlines.
         </p>
 
-        <dl className="mt-8 grid gap-3 sm:grid-cols-3">
+        <dl className="mt-8 grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="rounded-lg border border-[#314052] bg-[#121820] px-4 py-3">
             <dt className="text-[11px] uppercase tracking-wider text-slate-500">Questions</dt>
             <dd className="mt-1 text-sm text-slate-200">15 coding tasks, one of each exam pattern</dd>
@@ -65,7 +65,7 @@ export default function CoverPage({
 
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <button
-            className="rounded-md bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-emerald-950"
+            className="w-full rounded-md bg-emerald-500 px-5 py-3 text-sm font-semibold text-emerald-950 md:w-auto md:py-2.5"
             onClick={onStartExam}
           >
             Take Practice Test
@@ -74,7 +74,7 @@ export default function CoverPage({
             type="button"
             role="switch"
             aria-checked={timerEnabled}
-            className="inline-flex items-center gap-2 rounded-md border border-[#314052] px-3 py-2 text-sm text-slate-200"
+            className="inline-flex w-full items-center gap-2 rounded-md border border-[#314052] px-3 py-3 text-sm text-slate-200 md:w-auto md:py-2"
             onClick={() => onToggleTimer(!timerEnabled)}
           >
             <span className={`relative h-5 w-9 rounded-full ${timerEnabled ? "bg-emerald-500" : "bg-[#2a3848]"}`}>
@@ -83,7 +83,7 @@ export default function CoverPage({
             Simulate Real OA Timer (120 mins)
           </button>
           <button
-            className="rounded-md border border-[#314052] px-5 py-2.5 text-sm text-slate-200"
+            className="w-full rounded-md border border-[#314052] px-5 py-3 text-sm text-slate-200 md:w-auto md:py-2.5"
             onClick={onPracticeTopic}
           >
             Practice by Topic

@@ -408,7 +408,7 @@ export default function App() {
     : 0;
 
   return (
-    <div className="flex h-full flex-col bg-[#0c1016] text-[#e7edf5]">
+    <div className="flex min-h-full flex-col bg-[#0c1016] text-[#e7edf5] md:h-full">
       <header className="flex flex-wrap items-center gap-2 border-b border-[#273140] bg-[#121820] px-3 py-2">
         <div className="mr-2">
           <div className="text-sm font-semibold tracking-wide">D335 Python Sandbox</div>
@@ -417,7 +417,7 @@ export default function App() {
           </div>
         </div>
         <button
-          className="rounded border border-[#314052] px-2 py-1 text-xs"
+          className="rounded border border-[#314052] px-2 py-2 text-xs md:py-1"
           onClick={() => {
             setExamTimerOn(false);
             setScreen("cover");
@@ -427,7 +427,7 @@ export default function App() {
         </button>
         {screen === "exam" ? (
           <>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex w-full gap-1 overflow-x-auto md:w-auto md:flex-wrap md:overflow-visible">
               {examQuestions.map((item, index) => {
                 const status = examStatus[index] || "unanswered";
                 const tone =
@@ -440,7 +440,7 @@ export default function App() {
                   <button
                     key={`${item.id}-${index}`}
                     title={`${status}: ${item.title}`}
-                    className={`rounded px-1.5 py-0.5 text-[11px] ${tone} ${index === examIndex ? "ring-1 ring-amber-200" : ""}`}
+                    className={`shrink-0 rounded px-2 py-2 text-[11px] md:px-1.5 md:py-0.5 ${tone} ${index === examIndex ? "ring-1 ring-amber-200" : ""}`}
                     onClick={() => setExamIndex(index)}
                   >
                     Q{index + 1}
@@ -449,19 +449,19 @@ export default function App() {
               })}
             </div>
             <button
-              className="rounded border border-[#314052] px-2 py-1 text-xs"
+              className="rounded border border-[#314052] px-2 py-2 text-xs md:py-1"
               onClick={() => setExamIndex((index) => Math.max(0, index - 1))}
             >
               Previous
             </button>
             <button
-              className="rounded border border-[#314052] px-2 py-1 text-xs"
+              className="rounded border border-[#314052] px-2 py-2 text-xs md:py-1"
               onClick={() => setExamIndex((index) => Math.min(examQuestions.length - 1, index + 1))}
             >
               Next
             </button>
             <button
-              className="rounded bg-amber-600 px-2 py-1 text-xs font-medium text-amber-950"
+              className="rounded bg-amber-600 px-2 py-2 text-xs font-medium text-amber-950 md:py-1"
               onClick={() => {
                 setExamTimerOn(false);
                 setScreen("results");
@@ -533,7 +533,7 @@ export default function App() {
         ) : screen === "practice" ? (
           <>
             <select
-              className="max-w-xs rounded border border-[#314052] bg-[#0e141c] px-2 py-1 text-xs"
+              className="w-full max-w-full rounded border border-[#314052] bg-[#0e141c] px-2 py-2 text-base md:w-auto md:max-w-xs md:py-1 md:text-xs"
               value={archetypeId}
               onChange={(event) => {
                 setArchetypeId(Number(event.target.value));
@@ -571,7 +571,7 @@ export default function App() {
             </button>
           </>
         ) : null}
-        <div className="ml-auto flex items-center gap-2 text-xs">
+        <div className="flex w-full flex-wrap items-center gap-2 text-xs md:ml-auto md:w-auto">
           {screen === "exam" ? (
             <span className="rounded bg-[#1b2836] px-2 py-1 text-slate-300">
               {examStatus.filter((status) => status === "passing").length}/{examQuestions.length} passing
@@ -585,13 +585,13 @@ export default function App() {
             {runtimeReady ? "Python Ready" : "Loading Python..."}
           </span>
           <button
-            className={`rounded px-2 py-1 ${teachOpen ? "bg-amber-700/80" : "border border-[#314052]"}`}
+            className={`rounded px-2 py-2 md:py-1 ${teachOpen ? "bg-amber-700/80" : "border border-[#314052]"}`}
             onClick={() => setTeachOpen((open) => !open)}
           >
             Teach mode
           </button>
           <button
-            className="rounded bg-emerald-600 px-3 py-1 font-medium text-emerald-950 disabled:opacity-60"
+            className="rounded bg-emerald-600 px-3 py-2 font-medium text-emerald-950 disabled:opacity-60 md:py-1"
             onClick={run}
             disabled={running}
           >
@@ -609,8 +609,8 @@ export default function App() {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        <section className="flex w-[22rem] shrink-0 flex-col border-r border-[#273140]">
+      <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
+        <section className="flex w-full shrink-0 flex-col border-b border-[#273140] md:w-[22rem] md:border-b-0 md:border-r">
           <div className="border-b border-[#273140] px-3 py-2">
             <div className="text-[11px] uppercase tracking-wider text-amber-200/80">
               {archetype.lab} · type {question.archetype} · variation {question.variation}
@@ -643,7 +643,7 @@ export default function App() {
             })}
           </div>
           )}
-          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap px-3 py-3 font-sans text-[13px] leading-6 text-slate-200">
+          <pre className="overflow-auto whitespace-pre-wrap px-3 py-3 font-sans text-[13px] leading-6 text-slate-200 md:min-h-0 md:flex-1">
             {question.prompt}
           </pre>
         </section>
@@ -658,7 +658,7 @@ export default function App() {
               Reset code
             </button>
           </div>
-          <div className="min-h-[220px] min-w-0 flex-1">
+          <div className="h-[50vh] min-h-[240px] min-w-0 md:h-auto md:min-h-[220px] md:flex-1">
             <CodeMirror
               value={code}
               height="100%"
@@ -668,19 +668,19 @@ export default function App() {
               basicSetup={{ lineNumbers: true, foldGutter: false, indentOnInput: true, tabSize: 4 }}
             />
           </div>
-          <div className="grid h-40 grid-cols-[1.2fr_1fr] border-t border-[#273140]">
-            <label className="flex min-w-0 flex-col">
+          <div className="grid grid-cols-1 border-t border-[#273140] md:h-40 md:grid-cols-[1.2fr_1fr]">
+            <label className="flex min-h-36 min-w-0 flex-col md:min-h-0">
               <span className="border-b border-[#273140] px-3 py-1 text-[11px] uppercase tracking-wider text-slate-400">
                 Standard input
               </span>
               <textarea
-                className="min-h-0 flex-1 resize-none bg-[#0e141c] px-3 py-2 font-mono text-[12.5px] leading-5 outline-none"
+                className="min-h-28 flex-1 resize-none bg-[#0e141c] px-3 py-2 font-mono text-base leading-5 outline-none md:min-h-0 md:text-[12.5px]"
                 value={stdin}
                 spellCheck={false}
                 onChange={(event) => setStdin(event.target.value)}
               />
             </label>
-            <div className="flex min-w-0 flex-col border-l border-[#273140]">
+            <div className="flex min-h-36 min-w-0 flex-col border-t border-[#273140] md:min-h-0 md:border-t-0 md:border-l">
               <div className="flex gap-1 overflow-x-auto border-b border-[#273140] px-2 py-1">
                 {question.files.length === 0 && (
                   <span className="text-[11px] text-slate-500">No virtual file for this question</span>
@@ -701,7 +701,7 @@ export default function App() {
             </div>
           </div>
           <div className="border-t border-[#273140] bg-[#121820] px-3 py-2">
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs md:flex-nowrap">
               <button className="rounded bg-amber-600 px-2 py-1 font-medium text-amber-950" onClick={revealHint}>
                 Reveal next line hint
               </button>
@@ -744,8 +744,14 @@ export default function App() {
         </section>
 
         {teachOpen && (
-          <aside className="w-[22rem] shrink-0 overflow-auto border-l border-[#273140] bg-[#121820] px-3 py-3 text-sm">
-            <h2 className="text-xs uppercase tracking-wider text-amber-200/80">Teach mode</h2>
+          <aside className="fixed inset-0 z-30 overflow-auto bg-[#121820] px-3 py-3 text-sm md:static md:z-auto md:w-[22rem] md:shrink-0 md:border-l md:border-[#273140]">
+            <div className="mb-3 flex items-center justify-between md:hidden">
+              <h2 className="text-xs uppercase tracking-wider text-amber-200/80">Teach mode</h2>
+              <button className="rounded border border-[#314052] px-3 py-2 text-xs" onClick={() => setTeachOpen(false)}>
+                Close
+              </button>
+            </div>
+            <h2 className="hidden text-xs uppercase tracking-wider text-amber-200/80 md:block">Teach mode</h2>
             <h3 className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Concept breakdown</h3>
             <ul className="mt-1 flex flex-wrap gap-1">
               {question.concepts.map((concept) => (
@@ -774,8 +780,8 @@ export default function App() {
         )}
       </div>
 
-      <section className="h-[34%] min-h-48 overflow-auto border-t border-[#273140] bg-[#0e141c]">
-        <div className="sticky top-0 flex items-center gap-3 border-b border-[#273140] bg-[#121820] px-3 py-1.5 text-xs">
+      <section className="border-t border-[#273140] bg-[#0e141c] md:h-[34%] md:min-h-48 md:overflow-auto">
+        <div className="sticky top-0 flex flex-wrap items-center gap-3 border-b border-[#273140] bg-[#121820] px-3 py-1.5 text-xs md:flex-nowrap">
           <span className="font-medium">Test suite and output diff</span>
           {testResults && (
             <>

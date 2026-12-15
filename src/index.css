@@ -23,3 +23,16 @@ body {
   font-size: 13.5px;
   line-height: 1.55;
 }
+
+@media (max-width: 767px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .cm-scroller {
+    font-size: 16px;
+  }
+}
