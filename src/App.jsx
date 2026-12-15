@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { python } from "@codemirror/lang-python";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { EditorView } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
 import bank from "./data/questions.json";
 import CoverPage from "./components/CoverPage.jsx";
 import ExamResults from "./components/ExamResults.jsx";
@@ -13,6 +16,19 @@ const STARTER = `# main.py
 `;
 
 const extensions = [python()];
+
+const hintChrome = EditorView.theme({
+  "&": { backgroundColor: "#1c1810" },
+  ".cm-gutters": { backgroundColor: "#1c1810", border: "none" },
+  ".cm-activeLine": { backgroundColor: "rgba(245, 158, 11, 0.08)" },
+  ".cm-activeLineGutter": { backgroundColor: "transparent" },
+});
+
+const hintComments = syntaxHighlighting(
+  HighlightStyle.define([{ tag: tags.comment, color: "#8b95a7", fontStyle: "italic" }], { themeType: "dark" }),
+);
+
+const hintExtensions = [python(), hintChrome, hintComments, EditorView.editable.of(false)];
 
 function loadJson(key, fallback) {
   try {
@@ -514,15 +530,33 @@ export default function App() {
                 {hintCount} / {question.hintLines.length} lines
               </span>
             </div>
-            {hintsOpen && (
-              <ol className="mt-2 space-y-1 font-mono text-[12.5px]">
-                {revealed.map((line, index) => (
-                  <li key={`${index}-${line}`} className="rounded bg-[#1c1810] px-2 py-1 text-amber-100">
-                    <span className="mr-2 text-amber-400/80">{index + 1}</span>
-                    {line}
-                  </li>
-                ))}
-              </ol>
+            {hintsOpen && revealed.length > 0 && (
+              <div className="mt-2 overflow-hidden rounded border border-amber-900/50">
+                <CodeMirror
+                  value={revealed.join("\n")}
+                  editable={false}
+                  readOnly
+                  theme={oneDark}
+                  extensions={hintExtensions}
+                  basicSetup={{
+                    lineNumbers: true,
+                    foldGutter: false,
+                    highlightActiveLine: true,
+                    highlightActiveLineGutter: false,
+                    dropCursor: false,
+                    allowMultipleSelections: false,
+                    indentOnInput: false,
+                    bracketMatching: false,
+                    closeBrackets: false,
+                    autocompletion: false,
+                    rectangularSelection: false,
+                    crosshairCursor: false,
+                    highlightSelectionMatches: false,
+                    searchKeymap: false,
+                  }}
+                  height={`${revealed.length * 22 + 10}px`}
+                />
+              </div>
             )}
           </div>
         </section>

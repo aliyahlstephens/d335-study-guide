@@ -73,8 +73,9 @@ export default function CoverPage({ onStartExam, onPracticeTopic, pythonReady })
               <ul className="mt-2 space-y-2">
                 <li>
                   <span className="text-amber-100">Line-by-line hints.</span> When you are stuck,
-                  Reveal next line hint shows one additional line of the reference solution. Hide
-                  hints clears the list so you can try the rest yourself.
+                  Reveal next line hint shows one additional line of the reference solution, with a
+                  short comment on what that line does. Hide hints clears the list so you can try
+                  the rest yourself.
                 </li>
                 <li>
                   <span className="text-amber-100">Teach mode.</span> The header button opens a

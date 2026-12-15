@@ -12,6 +12,7 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -69,8 +70,148 @@ def execute(code: str, stdin: str, files: dict[str, str] | None = None) -> str:
         shutil.rmtree(work, ignore_errors=True)
 
 
+def hint_comment(line: str, nxt: str) -> str:
+    """One plain-English reason for a reference-solution line."""
+    stripped = line.strip()
+    if line.startswith("    index = int(input())"):
+        return "int() stays inside try so a non-integer prints Error instead of a traceback"
+    if stripped == "number = int(input())" and nxt == "limit = int(input())":
+        return "First integer is the factorial input; int() rejects a non-number"
+    exact = {
+        "counts = [int(input()) for _ in range(3)]": "Read 3 integer trip counts; int() is required because input() returns text",
+        "total = sum(rate * count for rate, count in zip(rates, counts))": "Multiply each rate by its matching trip count, then add those products",
+        'print(f"Distance: {total:.2f} miles")': ":.2f keeps exactly two decimals, including trailing zeros, and the label spacing",
+        "amount = int(input())": "input() is text; int() is required before // and % do integer math",
+        "index = int(input())": "Convert the typed index with int(); as text it cannot subscript the list",
+        "element = data_mixture[index]": "Look up that index; a negative index counts from the end and is valid",
+        "kind = type(element).__name__": "Use the type name; bool is not an int, so isinstance would mislabel True",
+        'if kind in ("str", "list", "dict", "tuple", "set"):': "Strings, lists, dicts, tuples, and sets are the iterable cases",
+        'message = "This element is iterable."': "Exact sentence, including the period",
+        'elif kind in ("int", "float"):': "Only int and float are numeric; True and False are bool and fall through",
+        'message = "This element is numeric."': "Exact sentence for int and float only",
+        'message = "This is a different data type."': "None and bool land here; copy the period and capitalization",
+        'print(f"Element: {element}, Type: {kind}, Message: {message}")': "Print the value itself, not repr(), so strings have no extra quotes",
+        "b1 = int(input())": "First base is a whole number; int() drops the newline and rejects text",
+        "b2 = int(input())": "Second base, also an int, on its own input line",
+        "h = int(input())": "Height is the third integer; do not swap it with a base",
+        "area = ((b1 + b2) * h) / 2": "True division / keeps a float such as 28.0; // would chop it to an int",
+        'print(f"Trapezoid area: {area} square meters")': "Print the raw float with no :.2f, so 28.0 stays 28.0 and 28 does not appear",
+        "nums = [int(input()) for _ in range(5)]": "Read exactly five integers; int() keeps a leading minus on negative values",
+        "total = sum(nums)": "Add the five integers; this total feeds both the integer and float lines",
+        'print(f"Integer: {total}")': "Print the whole-number sum with that exact label and one space",
+        'print(f"Float: {float(total)}")': "float() forces a trailing .0; printing the int alone would omit it",
+        'print(f"String: {\'\'.join(str(n) for n in nums)}")': "Concatenate the five numbers with no spaces, and keep each minus sign",
+        "digits = input().strip()": "Keep the digits a string so leading zeros survive; strip() removes the newline",
+        'print(f"{digits[0:3]}-{digits[3:5]}-{digits[5:]}")': "Slice 3, then 2, then the rest; slicing a string keeps leading zeros",
+        "def is_in_list(value):": "The grader calls this name; the parameter is the value to search for",
+        "return value in predef_list": "in returns True or False; membership is exact, not almost-equal",
+        "number = int(input())": "The searched value is an int; int() rejects a stray newline or word",
+        'print(f"Is the input present in the list? {is_in_list(number)}")': "Call the function inside the f-string; keep the question mark and single space",
+        "try:": "Start the guarded block; a bad index or a non-integer must not crash",
+        "print(items[index])": "Print the item with no extra label; -1 is the last item, not an error",
+        "except Exception:": "Catch any failure, including ValueError from int() and IndexError from the list",
+        'print("Error")': "Print exactly Error with that capitalization and nothing after it",
+        "temp = int(input())": "Temperature is an integer; the boundaries below are inclusive on the high side",
+        "if temp >= 212:": "Check boiling first so 212 is not also caught by the Hot branch",
+        'print("Boiling")': "Exact label; 212 prints this and then the extra caution line",
+        "elif temp >= 115:": "115 through 211 is Hot; 211 is still Hot, not a gap",
+        'print("Hot")': "Exact label for the hot range, with no caution text here",
+        "elif temp >= 80:": "80 through 114 is Warm",
+        'print("Warm")': "Exact label; do not add a period",
+        "elif temp >= 33:": "33 through 79 is Cold; 33 itself is Cold, not Frozen",
+        'print("Cold")': "Exact label for the cold range",
+        'print("Frozen")': "Below 33 is Frozen; this line prints only in the else branch",
+        'print("Watch out for ice!")': "Second line of the frozen case only; keep the exclamation mark",
+        "if temp == 212:": "Separate from the if/elif chain so exactly 212 adds a line after Boiling",
+        'print("Caution: Hot!")': "Print only when the temperature is exactly 212",
+        "count = int(input())": "How many keys follow; 0 means the loop never runs and the total stays 0.00",
+        "total = 0.0": "Start at 0.0 so zero keys still format as money with two decimals",
+        "for _ in range(count):": "Read that many keys; a repeated key adds its price again",
+        "symbol = input().strip()": "strip() removes the newline so the dict key matches exactly",
+        "total += stocks[symbol]": "Look the key up exactly, including capitalization, and add its price",
+        'print(f"Total price: ${total:.2f}")': "Dollar sign, then :.2f so 0 prints as $0.00 and not $0.0",
+        "item = input().strip()": "strip() removes the newline so the item name matches the price table",
+        "quantity = int(input())": "Quantity decides the tier; int() is required before the comparisons",
+        "if quantity < 10:": "Under 10 is full price; 10 itself is not in this branch",
+        "discount = 0.0": "No discount below 10",
+        "elif quantity <= 20:": "10 through 20 inclusive is the 5% tier",
+        "discount = 0.05": "5% off; 20 is still this branch, 21 is not",
+        "discount = 0.10": "10% off starts at 21",
+        "full = quantity * purchase[item]": "Extend the unit price by the quantity before applying the rate",
+        "total = full - (full * discount)": "Subtract the discount from the full price; do not replace the price with the rate",
+        'print(f"{quantity} {item} total cost: ${total:.2f}")': "Quantity, one space, item, then the label; :.2f keeps trailing cents",
+        "filename = input().strip()": "strip() removes the newline so the filename matches the mounted file",
+        "with open(filename) as handle:": "Open that file for reading; the name came from input, not a hard-coded path",
+        "words = [line.strip() for line in handle]": "strip() drops the newline and any trailing spaces on each stored word",
+        'sentence = " ".join(words)': "Join the words with one space and no trailing space",
+        "words.append(sentence)": "The fourth line is the joined sentence, and it is written back with the words",
+        "with open(filename, 'w') as handle:": "Overwrite the same file; 'w' replaces the old three lines",
+        r"handle.write('\n'.join(words) + '\n')": "Write each line plus a final newline so the file ends the way print does",
+        "for line in words:": "Print the three words and then the sentence, in that order",
+        "print(line)": "One stored line per print; do not join them again on the way out",
+        "import csv": "csv.reader splits on commas; a hand-rolled split will break quoted fields",
+        "for row in csv.reader(handle):": "Each row is a list of cells; a blank line becomes an empty list",
+        "if row:": "Skip empty rows so a blank line does not print []",
+        "print(row[::-1])": "[::-1] reverses the cells; printing the list uses Python's bracket format",
+        "import math": "math.factorial handles 0! as 1; do not write the loop by hand unless it matches",
+        "limit = int(input())": "Second integer is the comparison limit, not part of the factorial",
+        "fact = math.factorial(number)": "0! is 1; the next line compares this value, not the original number",
+        'print(f"The factorial value of {number} is {fact}")': "Exact sentence, one space around is, and no extra punctuation",
+        "print(fact > limit)": "Strictly greater than the limit; equal values print False, not True",
+        "age = int(input())": "The animal's age is an int; the converter multiplies it",
+    }
+    if stripped in exact:
+        return exact[stripped]
+    if stripped == "else:":
+        if nxt == 'message = "This is a different data type."':
+            return "None and bool are neither iterable nor numeric"
+        if nxt == 'print("Frozen")':
+            return "Anything below 33 reaches this branch"
+        if nxt == "discount = 0.10":
+            return "21 or more gets 10% off"
+    if stripped.startswith("rates = "):
+        return "Store the fixed miles-per-trip rates for each tech in order"
+    if stripped.startswith("data_mixture = "):
+        return "Mixed values in the given order; index 0 is first and -1 is last"
+    if stripped.startswith("predef_list = "):
+        return "The fixed list the function searches; do not rebuild it from input"
+    if stripped.startswith("items = "):
+        return "The list to index; order matters and the printed text must match an entry"
+    if stripped.startswith("stocks = "):
+        return "Map each symbol to its price; later lookups use these keys exactly"
+    if stripped.startswith("purchase = "):
+        return "Map each item name to its unit price before any discount"
+    if re.fullmatch(r"medium_total = amount // \d+", stripped):
+        return "Floor-divide into the middle unit; // drops the remainder instead of rounding"
+    if re.fullmatch(r"large = medium_total // \d+", stripped):
+        return "Floor-divide the middle total into the largest unit"
+    if re.fullmatch(r"medium = medium_total % \d+", stripped):
+        return "Remainder after filling the largest unit; % is what is left over"
+    if re.fullmatch(r"small = amount % \d+", stripped):
+        return "Leftover smallest units from the original amount, not from the middle remainder"
+    if re.fullmatch(r'print\(f"[^"{]+: \{large\}"\)', stripped):
+        return "Exact large-unit label, a colon, one space, then the number"
+    if re.fullmatch(r'print\(f"[^"{]+: \{medium\}"\)', stripped):
+        return "Exact middle-unit label and spacing; print this line even when the value is 0"
+    if re.fullmatch(r'print\(f"[^"{]+: \{small\}"\)', stripped):
+        return "Exact small-unit label and spacing, with no extra blank line after it"
+    if re.fullmatch(r"from \w+ import \w+", stripped):
+        return "Import the provided module by the name in the prompt; it is mounted next to your script"
+    if re.fullmatch(r"human = \w+\(age\)", stripped):
+        return "Call the imported converter; do not reimplement its ratio in this file"
+    if re.fullmatch(r'print\(f"\{age\} .+ years is equivalent to \{human\} in human years"\)', stripped):
+        return "Age, the animal word, then the exact phrase; one space between each part"
+    raise SystemExit(f"No hint comment for line: {stripped!r}")
+
+
 def hint_lines(code: str) -> list[str]:
-    return [line for line in code.splitlines() if line.strip()]
+    body = [line for line in code.splitlines() if line.strip()]
+    annotated = []
+    for index, line in enumerate(body):
+        nxt = body[index + 1].strip() if index + 1 < len(body) else ""
+        note = hint_comment(line, nxt)
+        annotated.append(f"{line}  # {note}")
+    return annotated
 
 
 def finish(code: str, stdin: str, files: dict[str, str], oracle: str) -> str:
