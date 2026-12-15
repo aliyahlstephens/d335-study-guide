@@ -46,6 +46,7 @@ function servePyodide() {
 }
 
 export default defineConfig({
+  base: "./",
   plugins: [react(), tailwindcss(), servePyodide()],
   server: {
     host: "0.0.0.0",
