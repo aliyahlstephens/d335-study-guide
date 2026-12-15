@@ -1,10 +1,15 @@
-export default function ExamResults({ questions, statuses, archetypes, onRetake, onCover, onReview }) {
+export default function ExamResults({ questions, statuses, archetypes, onRetake, onCover, onReview, timeUp }) {
   const passed = statuses.filter((status) => status === "passing").length;
   const total = questions.length;
 
   return (
     <div className="h-full overflow-auto bg-[#0c1016] text-[#e7edf5]">
       <div className="mx-auto max-w-3xl px-6 py-12">
+        {timeUp && (
+          <p className="mb-4 rounded-md border border-rose-800/70 bg-rose-950/50 px-3 py-2 text-sm font-medium text-rose-100">
+            Time's Up — the 120-minute clock reached 00:00:00 and this attempt was submitted.
+          </p>
+        )}
         <p className="text-xs font-medium uppercase tracking-[0.22em] text-amber-200/80">Practice test results</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight">
           {passed}/{total} passed

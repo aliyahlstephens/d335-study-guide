@@ -1,4 +1,15 @@
-export default function CoverPage({ onStartExam, onPracticeTopic, pythonReady }) {
+export default function CoverPage({
+  onStartExam,
+  onPracticeTopic,
+  pythonReady,
+  solvedCount,
+  totalCount,
+  masteredArchetypes,
+  archetypeCount,
+  timerEnabled,
+  onToggleTimer,
+}) {
+  const solvedPercent = totalCount ? Math.round((solvedCount / totalCount) * 100) : 0;
   return (
     <div className="h-full overflow-auto bg-[#0c1016] text-[#e7edf5]">
       <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center px-6 py-16">
@@ -35,12 +46,41 @@ export default function CoverPage({ onStartExam, onPracticeTopic, pythonReady })
           </div>
         </dl>
 
+        <section className="mt-8 rounded-lg border border-[#314052] bg-[#121820] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-slate-100">
+              {solvedCount} / {totalCount} Variations Solved
+            </p>
+            <p className="rounded bg-emerald-900/40 px-2 py-1 text-xs text-emerald-200">
+              {masteredArchetypes} / {archetypeCount} Archetypes Mastered
+            </p>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#1b2836]" role="progressbar" aria-valuenow={solvedCount} aria-valuemin={0} aria-valuemax={totalCount} aria-label="Variations solved">
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${solvedPercent}%` }} />
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Saved in this browser. A variation is solved when every test passes. An archetype is mastered when all 10 variations are solved without hints.
+          </p>
+        </section>
+
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <button
             className="rounded-md bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-emerald-950"
             onClick={onStartExam}
           >
             Take Practice Test
+          </button>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={timerEnabled}
+            className="inline-flex items-center gap-2 rounded-md border border-[#314052] px-3 py-2 text-sm text-slate-200"
+            onClick={() => onToggleTimer(!timerEnabled)}
+          >
+            <span className={`relative h-5 w-9 rounded-full ${timerEnabled ? "bg-emerald-500" : "bg-[#2a3848]"}`}>
+              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${timerEnabled ? "translate-x-4" : "translate-x-0.5"}`} />
+            </span>
+            Simulate Real OA Timer (120 mins)
           </button>
           <button
             className="rounded-md border border-[#314052] px-5 py-2.5 text-sm text-slate-200"

@@ -56,6 +56,55 @@ function buildExam(questions) {
   });
 }
 
+const EXAM_LIMIT_MS = 120 * 60 * 1000;
+const AMBER_REMAINING_MS = 15 * 60 * 1000;
+const RED_REMAINING_MS = 5 * 60 * 1000;
+
+function loadProgress() {
+  const stored = loadJson("d335-progress", null);
+  if (stored && typeof stored === "object" && !Array.isArray(stored)) return stored;
+  const legacy = loadJson("d335-completed", []);
+  const migrated = {};
+  if (Array.isArray(legacy)) {
+    for (const id of legacy) migrated[id] = "completed";
+  }
+  return migrated;
+}
+
+function archetypeMark(stats) {
+  if (!stats || stats.solved === 0) return "";
+  if (stats.mastered === stats.total) return "★";
+  if (stats.solved === stats.total) return "✓";
+  return `${stats.solved}/${stats.total}`;
+}
+
+function formatClock(ms) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return [hours, minutes, seconds].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+function EyeIcon({ off }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      {off ? (
+        <>
+          <path d="M3 3l18 18" strokeLinecap="round" />
+          <path d="M10.6 10.6a2 2 0 002.8 2.8" strokeLinecap="round" />
+          <path d="M9.9 5.1A10.8 10.8 0 0121 12c-.6.9-1.4 1.8-2.3 2.6M6.1 6.1C4.2 7.4 2.7 9.3 2 12c1.5 3.5 5.2 6 10 6 1.6 0 3.1-.3 4.4-.9" strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+          <circle cx="12" cy="12" r="2.5" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 function fileMap(question, test) {
   const files = {};
   for (const file of question.files || []) files[file.name] = file.content;
@@ -78,7 +127,14 @@ export default function App() {
   const [order, setOrder] = useState([]);
   const [cursor, setCursor] = useState(0);
   const [skipCompleted, setSkipCompleted] = useState(true);
-  const [completed, setCompleted] = useState(() => new Set(loadJson("d335-completed", [])));
+  const [progress, setProgress] = useState(loadProgress);
+  const [hintsUsed, setHintsUsed] = useState(false);
+  const [timerEnabled, setTimerEnabled] = useState(() => loadJson("d335-oa-timer", false) === true);
+  const [examTimerOn, setExamTimerOn] = useState(false);
+  const [deadline, setDeadline] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [clockVisible, setClockVisible] = useState(true);
+  const [timeUp, setTimeUp] = useState(false);
   const [drafts, setDrafts] = useState(() => loadJson("d335-drafts", {}));
   const [stdinDrafts, setStdinDrafts] = useState(() => loadJson("d335-stdin", {}));
   const [hintCount, setHintCount] = useState(0);
@@ -112,8 +168,28 @@ export default function App() {
   }, [questions]);
 
   useEffect(() => {
-    localStorage.setItem("d335-completed", JSON.stringify([...completed]));
-  }, [completed]);
+    localStorage.setItem("d335-progress", JSON.stringify(progress));
+    localStorage.setItem("d335-completed", JSON.stringify(Object.keys(progress)));
+  }, [progress]);
+
+  useEffect(() => {
+    localStorage.setItem("d335-oa-timer", JSON.stringify(timerEnabled));
+  }, [timerEnabled]);
+
+  useEffect(() => {
+    if (!examTimerOn || !deadline) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [examTimerOn, deadline]);
+
+  useEffect(() => {
+    if (!examTimerOn || !deadline || screen !== "exam") return;
+    if (now >= deadline) {
+      setExamTimerOn(false);
+      setTimeUp(true);
+      setScreen("results");
+    }
+  }, [now, examTimerOn, deadline, screen]);
 
   useEffect(() => {
     localStorage.setItem("d335-drafts", JSON.stringify(drafts));
@@ -122,6 +198,26 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("d335-stdin", JSON.stringify(stdinDrafts));
   }, [stdinDrafts]);
+
+  const completed = useMemo(() => new Set(Object.keys(progress)), [progress]);
+
+  const archetypeProgress = useMemo(() => {
+    const stats = {};
+    for (const item of archetypes) {
+      const group = questions.filter((entry) => entry.archetype === item.id);
+      stats[item.id] = {
+        total: group.length,
+        solved: group.filter((entry) => progress[entry.id]).length,
+        mastered: group.filter((entry) => progress[entry.id] === "mastered").length,
+      };
+    }
+    return stats;
+  }, [archetypes, questions, progress]);
+
+  const masteredArchetypeCount = archetypes.filter((item) => {
+    const stats = archetypeProgress[item.id];
+    return stats && stats.total > 0 && stats.mastered === stats.total;
+  }).length;
 
   const topicQuestions = useMemo(
     () => questions.filter((item) => item.archetype === archetypeId),
@@ -134,6 +230,7 @@ export default function App() {
 
   useEffect(() => {
     setHintCount(0);
+    setHintsUsed(false);
     setHintsOpen(false);
     setFileTab(0);
     setConsoleResult(null);
@@ -157,7 +254,23 @@ export default function App() {
     setExamQuestions(next);
     setExamIndex(0);
     setExamStatus(next.map(() => "unanswered"));
+    setTimeUp(false);
+    setClockVisible(true);
+    if (timerEnabled) {
+      setExamTimerOn(true);
+      setDeadline(Date.now() + EXAM_LIMIT_MS);
+      setNow(Date.now());
+    } else {
+      setExamTimerOn(false);
+      setDeadline(null);
+    }
     setScreen("exam");
+  }
+
+  function resetProgress() {
+    const confirmed = window.confirm("Reset all saved progress on this browser? Solved and mastered variations will be cleared.");
+    if (!confirmed) return;
+    setProgress({});
   }
 
   function openPractice() {
@@ -166,7 +279,19 @@ export default function App() {
   }
 
   if (screen === "cover") {
-    return <CoverPage onStartExam={startExam} onPracticeTopic={openPractice} pythonReady={runtimeReady} />;
+    return (
+      <CoverPage
+        onStartExam={startExam}
+        onPracticeTopic={openPractice}
+        pythonReady={runtimeReady}
+        solvedCount={completed.size}
+        totalCount={questions.length}
+        masteredArchetypes={masteredArchetypeCount}
+        archetypeCount={archetypes.length}
+        timerEnabled={timerEnabled}
+        onToggleTimer={setTimerEnabled}
+      />
+    );
   }
 
   if (screen === "results") {
@@ -181,6 +306,7 @@ export default function App() {
           setExamIndex(index);
           setScreen("exam");
         }}
+        timeUp={timeUp}
       />
     );
   }
@@ -203,6 +329,7 @@ export default function App() {
   }
 
   function revealHint() {
+    setHintsUsed(true);
     setHintsOpen(true);
     setHintCount((count) => Math.min(question.hintLines.length, count + 1));
   }
@@ -254,7 +381,12 @@ export default function App() {
       setTestResults(gradedWithExpected);
       const allPassed = gradedWithExpected.length > 0 && gradedWithExpected.every((item) => item.passed);
       if (allPassed) {
-        setCompleted((current) => new Set(current).add(question.id));
+        const nextStatus = hintsUsed ? "completed" : "mastered";
+        setProgress((current) => {
+          if (current[question.id] === "mastered") return current;
+          if (current[question.id] === nextStatus) return current;
+          return { ...current, [question.id]: nextStatus };
+        });
       }
       if (screen === "exam") {
         setExamStatus((current) => {
@@ -284,7 +416,13 @@ export default function App() {
             {screen === "exam" ? `Practice test · question ${examIndex + 1} of ${examQuestions.length}` : "Chapter 30 practice patterns · local Pyodide"}
           </div>
         </div>
-        <button className="rounded border border-[#314052] px-2 py-1 text-xs" onClick={() => setScreen("cover")}>
+        <button
+          className="rounded border border-[#314052] px-2 py-1 text-xs"
+          onClick={() => {
+            setExamTimerOn(false);
+            setScreen("cover");
+          }}
+        >
           Back to cover page
         </button>
         {screen === "exam" ? (
@@ -322,9 +460,40 @@ export default function App() {
             >
               Next
             </button>
-            <button className="rounded bg-amber-600 px-2 py-1 text-xs font-medium text-amber-950" onClick={() => setScreen("results")}>
+            <button
+              className="rounded bg-amber-600 px-2 py-1 text-xs font-medium text-amber-950"
+              onClick={() => {
+                setExamTimerOn(false);
+                setScreen("results");
+              }}
+            >
               Submit exam
             </button>
+            {examTimerOn && deadline && (
+              <div className="flex items-center gap-1">
+                {clockVisible && (
+                  <span
+                    className={`rounded px-2 py-1 font-mono text-xs ${
+                      deadline - now < RED_REMAINING_MS
+                        ? "bg-rose-950/70 text-rose-200"
+                        : deadline - now < AMBER_REMAINING_MS
+                          ? "bg-amber-950/70 text-amber-200"
+                          : "bg-[#1b2836] text-slate-300"
+                    }`}
+                  >
+                    {formatClock(deadline - now)}
+                  </span>
+                )}
+                <button
+                  className="rounded border border-[#314052] p-1 text-slate-300"
+                  aria-label={clockVisible ? "Hide clock" : "Show clock"}
+                  title={clockVisible ? "Hide clock" : "Show clock"}
+                  onClick={() => setClockVisible((visible) => !visible)}
+                >
+                  <EyeIcon off={clockVisible} />
+                </button>
+              </div>
+            )}
             <span className="text-[11px] text-slate-500">
               <span className="text-slate-300">Q</span> unanswered
               <span className="mx-1 text-amber-300">Q</span> attempted
@@ -371,11 +540,16 @@ export default function App() {
                 setTopicIndex(0);
               }}
             >
-              {archetypes.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.id}. {item.name}
-                </option>
-              ))}
+              {archetypes.map((item) => {
+                const stats = archetypeProgress[item.id];
+                const mark = archetypeMark(stats);
+                return (
+                  <option key={item.id} value={item.id}>
+                    {item.id}. {item.name}
+                    {mark ? ` ${mark}` : ""}
+                  </option>
+                );
+              })}
             </select>
             <button
               className="rounded border border-[#314052] px-2 py-1 text-xs"
@@ -392,6 +566,9 @@ export default function App() {
             <span className="text-xs text-slate-400">
               {topicIndex + 1} / {topicQuestions.length}
             </span>
+            <button className="rounded border border-[#314052] px-2 py-1 text-xs text-slate-300" onClick={resetProgress}>
+              Reset progress
+            </button>
           </>
         ) : null}
         <div className="ml-auto flex items-center gap-2 text-xs">
@@ -401,7 +578,7 @@ export default function App() {
             </span>
           ) : (
             <span className="rounded bg-[#1b2836] px-2 py-1 text-slate-300">
-              {completed.size} completed · {remaining} remaining
+              {completed.size} solved · {Object.values(progress).filter((status) => status === "mastered").length} mastered · {remaining} remaining
             </span>
           )}
           <span className={`rounded px-2 py-1 ${runtimeReady ? "bg-emerald-900/50 text-emerald-200" : "bg-[#1b2836] text-slate-400"}`}>
@@ -443,22 +620,27 @@ export default function App() {
           </div>
           {screen === "practice" && (
           <div className="flex gap-1 overflow-x-auto border-b border-[#273140] px-2 py-1">
-            {archetypes.map((item) => (
-              <button
-                key={item.id}
-                title={item.name}
-                className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
-                  item.id === question.archetype ? "bg-amber-700/70 text-amber-50" : "bg-[#1b2430] text-slate-400"
-                }`}
-                onClick={() => {
-                  setMode("topic");
-                  setArchetypeId(item.id);
-                  setTopicIndex(0);
-                }}
-              >
-                {item.id}
-              </button>
-            ))}
+            {archetypes.map((item) => {
+              const stats = archetypeProgress[item.id];
+              const mark = archetypeMark(stats);
+              return (
+                <button
+                  key={item.id}
+                  title={`${item.name}: ${stats.solved}/${stats.total} solved, ${stats.mastered} mastered`}
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
+                    item.id === question.archetype ? "bg-amber-700/70 text-amber-50" : "bg-[#1b2430] text-slate-400"
+                  }`}
+                  onClick={() => {
+                    setMode("topic");
+                    setArchetypeId(item.id);
+                    setTopicIndex(0);
+                  }}
+                >
+                  {item.id}
+                  {mark ? <span className="text-emerald-300"> {mark}</span> : null}
+                </button>
+              );
+            })}
           </div>
           )}
           <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap px-3 py-3 font-sans text-[13px] leading-6 text-slate-200">
