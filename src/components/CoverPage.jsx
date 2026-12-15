@@ -1,0 +1,93 @@
+export default function CoverPage({ onStartExam, onPracticeTopic }) {
+  return (
+    <div className="h-full overflow-auto bg-[#0c1016] text-[#e7edf5]">
+      <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center px-6 py-16">
+        <p className="text-xs font-medium uppercase tracking-[0.22em] text-amber-200/80">
+          Western Governors University · D335
+        </p>
+        <h1 className="mt-3 text-4xl font-semibold tracking-tight text-white">
+          Objective Assessment Practice Simulator
+        </h1>
+        <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">
+          A full-length practice sitting for Introduction to Programming in Python. Each attempt is
+          15 live coding questions. Your program runs in the browser on Python 3, and a question
+          passes only when every test case matches the expected output exactly, including spaces,
+          capitalization, and newlines.
+        </p>
+
+        <dl className="mt-8 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-[#314052] bg-[#121820] px-4 py-3">
+            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Questions</dt>
+            <dd className="mt-1 text-sm text-slate-200">15 coding tasks, one of each exam pattern</dd>
+          </div>
+          <div className="rounded-lg border border-[#314052] bg-[#121820] px-4 py-3">
+            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Grading</dt>
+            <dd className="mt-1 text-sm text-slate-200">Exact output match, the same way zyBooks scores</dd>
+          </div>
+          <div className="rounded-lg border border-[#314052] bg-[#121820] px-4 py-3">
+            <dt className="text-[11px] uppercase tracking-wider text-slate-500">Runtime</dt>
+            <dd className="mt-1 text-sm text-slate-200">Python 3 in the browser, including files and input</dd>
+          </div>
+        </dl>
+
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <button
+            className="rounded-md bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-emerald-950"
+            onClick={onStartExam}
+          >
+            Take Practice Test
+          </button>
+          <button
+            className="rounded-md border border-[#314052] px-5 py-2.5 text-sm text-slate-200"
+            onClick={onPracticeTopic}
+          >
+            Practice by Topic
+          </button>
+        </div>
+
+        <details className="group mt-10 rounded-lg border border-[#314052] bg-[#121820]">
+          <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-slate-100">
+            <span className="mr-2 text-amber-200/80 group-open:hidden">▸</span>
+            <span className="mr-2 hidden text-amber-200/80 group-open:inline">▾</span>
+            About this test and how to use this study guide
+          </summary>
+          <div className="space-y-5 border-t border-[#273140] px-4 py-4 text-sm leading-6 text-slate-300">
+            <section>
+              <h2 className="font-medium text-slate-100">10 variations per question type</h2>
+              <p className="mt-1">
+                The objective assessment is built from 15 core problem archetypes. This guide holds
+                10 unique variations of each archetype, 150 questions in total. Take Practice Test
+                draws 1 variation at random from each of the 15 categories, in order: question 1 is
+                a variation of archetype 1, question 2 is a variation of archetype 2, and so on
+                through question 15. Every new attempt keeps that exam structure and swaps in fresh
+                numbers, names, and scenarios.
+              </p>
+            </section>
+            <section>
+              <h2 className="font-medium text-slate-100">How to use the study tools</h2>
+              <ul className="mt-2 space-y-2">
+                <li>
+                  <span className="text-amber-100">Line-by-line hints.</span> When you are stuck,
+                  Reveal next line hint shows one additional line of the reference solution. Hide
+                  hints clears the list so you can try the rest yourself.
+                </li>
+                <li>
+                  <span className="text-amber-100">Teach mode.</span> The header button opens a
+                  side panel for the active question: the concepts it uses, a plain-English
+                  blueprint of why each step exists, and the formatting traps that usually fail
+                  the autograder.
+                </li>
+                <li>
+                  <span className="text-amber-100">Output diff checker.</span> Run code compares
+                  your output with the expected output. Spaces show as ·, tabs as →, and newlines
+                  as ↵, so a missing space or a capitalization mismatch is visible the way it is in
+                  zyBooks.
+                </li>
+              </ul>
+            </section>
+          </div>
+        </details>
+      </div>
+    </div>
+  );
+}

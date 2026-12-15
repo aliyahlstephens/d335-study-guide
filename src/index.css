@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #0c1016;
+  color: #e7edf5;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.cm-editor {
+  height: 100%;
+  background: #10151c !important;
+}
+
+.cm-scroller {
+  font-family: "Cascadia Code", "Consolas", ui-monospace, monospace !important;
+  font-size: 13.5px;
+  line-height: 1.55;
+}

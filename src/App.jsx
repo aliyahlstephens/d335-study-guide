@@ -1,0 +1,637 @@
+import { useEffect, useMemo, useState } from "react";
+import CodeMirror from "@uiw/react-codemirror";
+import { python } from "@codemirror/lang-python";
+import { oneDark } from "@codemirror/theme-one-dark";
+import bank from "./data/questions.json";
+import CoverPage from "./components/CoverPage.jsx";
+import ExamResults from "./components/ExamResults.jsx";
+import { InlineDiff, VisibleText, matchPercent } from "./components/DiffView.jsx";
+import { pythonIsReady, runPythonCases } from "./runner.js";
+
+const STARTER = `# main.py
+# Match the output exactly, including spaces, capitalization, and newlines.
+`;
+
+const extensions = [python()];
+
+function loadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function shuffle(items) {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[swap]] = [copy[swap], copy[index]];
+  }
+  return copy;
+}
+
+function buildExam(questions) {
+  const ids = [...new Set(questions.map((item) => item.archetype))].sort((a, b) => a - b);
+  return ids.map((archetypeId) => {
+    const pool = questions.filter((item) => item.archetype === archetypeId);
+    return pool[Math.floor(Math.random() * pool.length)];
+  });
+}
+
+function fileMap(question, test) {
+  const files = {};
+  for (const file of question.files || []) files[file.name] = file.content;
+  if (test?.files) Object.assign(files, test.files);
+  return files;
+}
+
+export default function App() {
+  const questions = bank.questions;
+  const archetypes = bank.archetypes;
+  const byId = useMemo(() => Object.fromEntries(questions.map((item) => [item.id, item])), [questions]);
+
+  const [screen, setScreen] = useState("cover");
+  const [examQuestions, setExamQuestions] = useState([]);
+  const [examIndex, setExamIndex] = useState(0);
+  const [examStatus, setExamStatus] = useState([]);
+  const [mode, setMode] = useState("topic");
+  const [archetypeId, setArchetypeId] = useState(1);
+  const [topicIndex, setTopicIndex] = useState(0);
+  const [order, setOrder] = useState([]);
+  const [cursor, setCursor] = useState(0);
+  const [skipCompleted, setSkipCompleted] = useState(true);
+  const [completed, setCompleted] = useState(() => new Set(loadJson("d335-completed", [])));
+  const [drafts, setDrafts] = useState(() => loadJson("d335-drafts", {}));
+  const [stdinDrafts, setStdinDrafts] = useState(() => loadJson("d335-stdin", {}));
+  const [hintCount, setHintCount] = useState(0);
+  const [hintsOpen, setHintsOpen] = useState(false);
+  const [teachOpen, setTeachOpen] = useState(false);
+  const [fileTab, setFileTab] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [runtimeReady, setRuntimeReady] = useState(pythonIsReady());
+  const [runError, setRunError] = useState("");
+  const [consoleResult, setConsoleResult] = useState(null);
+  const [testResults, setTestResults] = useState(null);
+
+  useEffect(() => {
+    const stored = sessionStorage.getItem("d335-order");
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed.length === questions.length) {
+        setOrder(parsed);
+        return;
+      }
+    }
+    const next = shuffle(questions.map((item) => item.id));
+    sessionStorage.setItem("d335-order", JSON.stringify(next));
+    setOrder(next);
+  }, [questions]);
+
+  useEffect(() => {
+    localStorage.setItem("d335-completed", JSON.stringify([...completed]));
+  }, [completed]);
+
+  useEffect(() => {
+    localStorage.setItem("d335-drafts", JSON.stringify(drafts));
+  }, [drafts]);
+
+  useEffect(() => {
+    localStorage.setItem("d335-stdin", JSON.stringify(stdinDrafts));
+  }, [stdinDrafts]);
+
+  const topicQuestions = useMemo(
+    () => questions.filter((item) => item.archetype === archetypeId),
+    [questions, archetypeId],
+  );
+
+  const question =
+    screen === "exam" ? examQuestions[examIndex] : mode === "topic" ? topicQuestions[topicIndex] : byId[order[cursor]];
+  const archetype = archetypes.find((item) => item.id === question?.archetype);
+
+  useEffect(() => {
+    setHintCount(0);
+    setHintsOpen(false);
+    setFileTab(0);
+    setConsoleResult(null);
+    setTestResults(null);
+    setRunError("");
+  }, [question?.id]);
+
+  useEffect(() => {
+    function onKey(event) {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        if ((screen === "practice" || screen === "exam") && question) run();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  function startExam() {
+    const next = buildExam(questions);
+    setExamQuestions(next);
+    setExamIndex(0);
+    setExamStatus(next.map(() => "unanswered"));
+    setScreen("exam");
+  }
+
+  function openPractice() {
+    setMode("topic");
+    setScreen("practice");
+  }
+
+  if (screen === "cover") {
+    return <CoverPage onStartExam={startExam} onPracticeTopic={openPractice} />;
+  }
+
+  if (screen === "results") {
+    return (
+      <ExamResults
+        questions={examQuestions}
+        statuses={examStatus}
+        archetypes={archetypes}
+        onRetake={startExam}
+        onCover={() => setScreen("cover")}
+        onReview={(index) => {
+          setExamIndex(index);
+          setScreen("exam");
+        }}
+      />
+    );
+  }
+
+  if (!question) {
+    return <div className="grid h-full place-items-center text-slate-400">Loading question bank…</div>;
+  }
+
+  const code = drafts[question.id] ?? STARTER;
+  const stdin = stdinDrafts[question.id] ?? question.stdin;
+  const revealed = question.hintLines.slice(0, hintCount);
+  const remaining = questions.filter((item) => !completed.has(item.id)).length;
+
+  function setCode(value) {
+    setDrafts((current) => ({ ...current, [question.id]: value }));
+  }
+
+  function setStdin(value) {
+    setStdinDrafts((current) => ({ ...current, [question.id]: value }));
+  }
+
+  function revealHint() {
+    setHintsOpen(true);
+    setHintCount((count) => Math.min(question.hintLines.length, count + 1));
+  }
+
+  function hideHints() {
+    setHintsOpen(false);
+    setHintCount(0);
+  }
+
+  function goNextRandom() {
+    if (!order.length) return;
+    const candidates = order
+      .map((id, index) => ({ id, index }))
+      .filter((item) => !skipCompleted || !completed.has(item.id));
+    const upcoming = candidates.find((item) => item.index > cursor) || candidates[0];
+    if (upcoming) setCursor(upcoming.index);
+  }
+
+  async function run() {
+    if (running) return;
+    setRunning(true);
+    setRunError("");
+    setConsoleResult(null);
+    setTestResults(null);
+    const cases = [
+      { name: "__console__", stdin, files: fileMap(question) },
+      ...question.tests.map((test) => ({
+        name: test.name,
+        stdin: test.stdin,
+        files: fileMap(question, test),
+      })),
+    ];
+    try {
+      const results = await runPythonCases(code, cases);
+      setRuntimeReady(true);
+      const [consoleCase, ...graded] = results;
+      setConsoleResult(consoleCase);
+      const gradedWithExpected = graded.map((result, index) => {
+        const test = question.tests[index];
+        const actual = result.output || "";
+        const passed = !result.error && actual === test.expected;
+        return {
+          ...test,
+          output: actual,
+          error: result.error,
+          passed,
+          percent: matchPercent(test.expected, actual),
+        };
+      });
+      setTestResults(gradedWithExpected);
+      const allPassed = gradedWithExpected.length > 0 && gradedWithExpected.every((item) => item.passed);
+      if (allPassed) {
+        setCompleted((current) => new Set(current).add(question.id));
+      }
+      if (screen === "exam") {
+        setExamStatus((current) => {
+          const next = [...current];
+          next[examIndex] = allPassed ? "passing" : "attempted";
+          return next;
+        });
+      }
+    } catch (error) {
+      setRunError(error.message || String(error));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const passedCount = testResults ? testResults.filter((item) => item.passed).length : 0;
+  const overall = testResults
+    ? Math.round((testResults.reduce((sum, item) => sum + item.percent, 0) / testResults.length) * 10) / 10
+    : 0;
+
+  return (
+    <div className="flex h-full flex-col bg-[#0c1016] text-[#e7edf5]">
+      <header className="flex flex-wrap items-center gap-2 border-b border-[#273140] bg-[#121820] px-3 py-2">
+        <div className="mr-2">
+          <div className="text-sm font-semibold tracking-wide">D335 Python Sandbox</div>
+          <div className="text-[11px] text-slate-400">
+            {screen === "exam" ? `Practice test · question ${examIndex + 1} of ${examQuestions.length}` : "Chapter 30 practice patterns · local Pyodide"}
+          </div>
+        </div>
+        <button className="rounded border border-[#314052] px-2 py-1 text-xs" onClick={() => setScreen("cover")}>
+          Back to cover page
+        </button>
+        {screen === "exam" ? (
+          <>
+            <div className="flex flex-wrap gap-1">
+              {examQuestions.map((item, index) => {
+                const status = examStatus[index] || "unanswered";
+                const tone =
+                  status === "passing"
+                    ? "bg-emerald-700 text-emerald-50"
+                    : status === "attempted"
+                      ? "bg-amber-700 text-amber-50"
+                      : "bg-[#1b2430] text-slate-300";
+                return (
+                  <button
+                    key={`${item.id}-${index}`}
+                    title={`${status}: ${item.title}`}
+                    className={`rounded px-1.5 py-0.5 text-[11px] ${tone} ${index === examIndex ? "ring-1 ring-amber-200" : ""}`}
+                    onClick={() => setExamIndex(index)}
+                  >
+                    Q{index + 1}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              className="rounded border border-[#314052] px-2 py-1 text-xs"
+              onClick={() => setExamIndex((index) => Math.max(0, index - 1))}
+            >
+              Previous
+            </button>
+            <button
+              className="rounded border border-[#314052] px-2 py-1 text-xs"
+              onClick={() => setExamIndex((index) => Math.min(examQuestions.length - 1, index + 1))}
+            >
+              Next
+            </button>
+            <button className="rounded bg-amber-600 px-2 py-1 text-xs font-medium text-amber-950" onClick={() => setScreen("results")}>
+              Submit exam
+            </button>
+            <span className="text-[11px] text-slate-500">
+              <span className="text-slate-300">Q</span> unanswered
+              <span className="mx-1 text-amber-300">Q</span> attempted
+              <span className="mx-1 text-emerald-300">Q</span> passing
+            </span>
+          </>
+        ) : (
+          <div className="flex rounded-md border border-[#314052] p-0.5 text-xs">
+            <button
+              className={`rounded px-2 py-1 ${mode === "random" ? "bg-[#2a3848]" : "text-slate-400"}`}
+              onClick={() => setMode("random")}
+            >
+              Random practice
+            </button>
+            <button
+              className={`rounded px-2 py-1 ${mode === "topic" ? "bg-[#2a3848]" : "text-slate-400"}`}
+              onClick={() => setMode("topic")}
+            >
+              Topic filter
+            </button>
+          </div>
+        )}
+        {screen === "practice" && mode === "random" ? (
+          <>
+            <button className="rounded border border-[#314052] px-2 py-1 text-xs" onClick={goNextRandom}>
+              Next remaining
+            </button>
+            <label className="flex items-center gap-1 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={skipCompleted}
+                onChange={(event) => setSkipCompleted(event.target.checked)}
+              />
+              Skip completed
+            </label>
+          </>
+        ) : screen === "practice" ? (
+          <>
+            <select
+              className="max-w-xs rounded border border-[#314052] bg-[#0e141c] px-2 py-1 text-xs"
+              value={archetypeId}
+              onChange={(event) => {
+                setArchetypeId(Number(event.target.value));
+                setTopicIndex(0);
+              }}
+            >
+              {archetypes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.id}. {item.name}
+                </option>
+              ))}
+            </select>
+            <button
+              className="rounded border border-[#314052] px-2 py-1 text-xs"
+              onClick={() => setTopicIndex((index) => Math.max(0, index - 1))}
+            >
+              Prev
+            </button>
+            <button
+              className="rounded border border-[#314052] px-2 py-1 text-xs"
+              onClick={() => setTopicIndex((index) => Math.min(topicQuestions.length - 1, index + 1))}
+            >
+              Next
+            </button>
+            <span className="text-xs text-slate-400">
+              {topicIndex + 1} / {topicQuestions.length}
+            </span>
+          </>
+        ) : null}
+        <div className="ml-auto flex items-center gap-2 text-xs">
+          {screen === "exam" ? (
+            <span className="rounded bg-[#1b2836] px-2 py-1 text-slate-300">
+              {examStatus.filter((status) => status === "passing").length}/{examQuestions.length} passing
+            </span>
+          ) : (
+            <span className="rounded bg-[#1b2836] px-2 py-1 text-slate-300">
+              {completed.size} completed · {remaining} remaining
+            </span>
+          )}
+          <span className={`rounded px-2 py-1 ${runtimeReady ? "bg-emerald-900/50 text-emerald-200" : "bg-[#1b2836] text-slate-400"}`}>
+            {runtimeReady ? "Python ready" : "Python loads on first run"}
+          </span>
+          <button
+            className={`rounded px-2 py-1 ${teachOpen ? "bg-amber-700/80" : "border border-[#314052]"}`}
+            onClick={() => setTeachOpen((open) => !open)}
+          >
+            Teach mode
+          </button>
+          <button
+            className="rounded bg-emerald-600 px-3 py-1 font-medium text-emerald-950 disabled:opacity-60"
+            onClick={run}
+            disabled={running}
+          >
+            {running ? "Running…" : "Run code"}
+          </button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <section className="flex w-[22rem] shrink-0 flex-col border-r border-[#273140]">
+          <div className="border-b border-[#273140] px-3 py-2">
+            <div className="text-[11px] uppercase tracking-wider text-amber-200/80">
+              {archetype.lab} · type {question.archetype} · variation {question.variation}
+            </div>
+            <h1 className="text-base font-semibold">{question.title}</h1>
+            <p className="mt-1 text-xs text-slate-400">{archetype.blurb}</p>
+          </div>
+          {screen === "practice" && (
+          <div className="flex gap-1 overflow-x-auto border-b border-[#273140] px-2 py-1">
+            {archetypes.map((item) => (
+              <button
+                key={item.id}
+                title={item.name}
+                className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
+                  item.id === question.archetype ? "bg-amber-700/70 text-amber-50" : "bg-[#1b2430] text-slate-400"
+                }`}
+                onClick={() => {
+                  setMode("topic");
+                  setArchetypeId(item.id);
+                  setTopicIndex(0);
+                }}
+              >
+                {item.id}
+              </button>
+            ))}
+          </div>
+          )}
+          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap px-3 py-3 font-sans text-[13px] leading-6 text-slate-200">
+            {question.prompt}
+          </pre>
+        </section>
+
+        <section className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center justify-between border-b border-[#273140] px-3 py-1 text-xs text-slate-400">
+            <span>main.py · Ctrl+Enter runs</span>
+            <button
+              className="rounded border border-[#314052] px-2 py-0.5"
+              onClick={() => setCode(STARTER)}
+            >
+              Reset code
+            </button>
+          </div>
+          <div className="min-h-[220px] min-w-0 flex-1">
+            <CodeMirror
+              value={code}
+              height="100%"
+              theme={oneDark}
+              extensions={extensions}
+              onChange={setCode}
+              basicSetup={{ lineNumbers: true, foldGutter: false, indentOnInput: true, tabSize: 4 }}
+            />
+          </div>
+          <div className="grid h-40 grid-cols-[1.2fr_1fr] border-t border-[#273140]">
+            <label className="flex min-w-0 flex-col">
+              <span className="border-b border-[#273140] px-3 py-1 text-[11px] uppercase tracking-wider text-slate-400">
+                Standard input
+              </span>
+              <textarea
+                className="min-h-0 flex-1 resize-none bg-[#0e141c] px-3 py-2 font-mono text-[12.5px] leading-5 outline-none"
+                value={stdin}
+                spellCheck={false}
+                onChange={(event) => setStdin(event.target.value)}
+              />
+            </label>
+            <div className="flex min-w-0 flex-col border-l border-[#273140]">
+              <div className="flex gap-1 overflow-x-auto border-b border-[#273140] px-2 py-1">
+                {question.files.length === 0 && (
+                  <span className="text-[11px] text-slate-500">No virtual file for this question</span>
+                )}
+                {question.files.map((file, index) => (
+                  <button
+                    key={file.name}
+                    className={`rounded px-2 py-0.5 text-[11px] ${fileTab === index ? "bg-[#2a3848]" : "text-slate-400"}`}
+                    onClick={() => setFileTab(index)}
+                  >
+                    {file.name}
+                  </button>
+                ))}
+              </div>
+              <pre className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[12px] leading-5 text-slate-300">
+                {question.files[fileTab]?.content || ""}
+              </pre>
+            </div>
+          </div>
+          <div className="border-t border-[#273140] bg-[#121820] px-3 py-2">
+            <div className="flex items-center gap-2 text-xs">
+              <button className="rounded bg-amber-600 px-2 py-1 font-medium text-amber-950" onClick={revealHint}>
+                Reveal next line hint
+              </button>
+              <button className="rounded border border-[#314052] px-2 py-1" onClick={hideHints}>
+                Hide hints
+              </button>
+              <span className="text-slate-400">
+                {hintCount} / {question.hintLines.length} lines
+              </span>
+            </div>
+            {hintsOpen && (
+              <ol className="mt-2 space-y-1 font-mono text-[12.5px]">
+                {revealed.map((line, index) => (
+                  <li key={`${index}-${line}`} className="rounded bg-[#1c1810] px-2 py-1 text-amber-100">
+                    <span className="mr-2 text-amber-400/80">{index + 1}</span>
+                    {line}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </section>
+
+        {teachOpen && (
+          <aside className="w-[22rem] shrink-0 overflow-auto border-l border-[#273140] bg-[#121820] px-3 py-3 text-sm">
+            <h2 className="text-xs uppercase tracking-wider text-amber-200/80">Teach mode</h2>
+            <h3 className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Concept breakdown</h3>
+            <ul className="mt-1 flex flex-wrap gap-1">
+              {question.concepts.map((concept) => (
+                <li key={concept} className="rounded bg-[#243140] px-2 py-0.5 font-mono text-[12px] text-sky-100">
+                  {concept}
+                </li>
+              ))}
+            </ul>
+            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">Step-by-step logic</h3>
+            <ol className="mt-1 list-decimal space-y-1 pl-4 text-[13px] leading-5 text-slate-200">
+              {question.blueprint.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">zyBooks gotchas</h3>
+            <ul className="mt-1 space-y-1 text-[13px] leading-5 text-slate-200">
+              {question.gotchas.map((item) => (
+                <li key={item} className="rounded border border-rose-900/50 bg-rose-950/30 px-2 py-1">
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">Chapter 29 cousin</h3>
+            <p className="mt-1 text-[13px] leading-5 text-slate-300">{question.cousin}</p>
+          </aside>
+        )}
+      </div>
+
+      <section className="h-[34%] min-h-48 overflow-auto border-t border-[#273140] bg-[#0e141c]">
+        <div className="sticky top-0 flex items-center gap-3 border-b border-[#273140] bg-[#121820] px-3 py-1.5 text-xs">
+          <span className="font-medium">Test suite and output diff</span>
+          {testResults && (
+            <>
+              <span className={passedCount === testResults.length ? "text-emerald-300" : "text-amber-200"}>
+                {passedCount}/{testResults.length} passed
+              </span>
+              <span className="text-slate-300">{overall}% character match</span>
+            </>
+          )}
+          <span className="text-slate-500">· space · → tab · ↵ newline · rose is missing · amber is extra</span>
+          {runError && <span className="text-rose-300">{runError}</span>}
+        </div>
+        <div className="grid gap-3 p-3 lg:grid-cols-[0.8fr_1.2fr]">
+          <div>
+            <h3 className="mb-1 text-[11px] uppercase tracking-wider text-slate-400">Console run (your stdin)</h3>
+            {consoleResult?.error && (
+              <pre className="mb-2 overflow-auto whitespace-pre-wrap rounded bg-rose-950/40 p-2 font-mono text-[12px] text-rose-100">
+                {consoleResult.error}
+              </pre>
+            )}
+            <div className="rounded border border-[#273140] p-2">
+              <VisibleText text={consoleResult ? consoleResult.output : ""} />
+            </div>
+          </div>
+          <div className="space-y-2">
+            {(testResults || question.tests.map((test) => ({ ...test, pending: true }))).map((test) => (
+              <article key={test.name} className="rounded border border-[#273140]">
+                <header className="flex items-center gap-2 border-b border-[#273140] px-2 py-1 text-xs">
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-medium ${
+                      test.pending
+                        ? "bg-slate-700 text-slate-200"
+                        : test.passed
+                          ? "bg-emerald-700 text-emerald-50"
+                          : "bg-rose-700 text-rose-50"
+                    }`}
+                  >
+                    {test.pending ? "Not run" : test.passed ? "Pass" : "Fail"}
+                  </span>
+                  <span>{test.name}</span>
+                  {!test.visible && <span className="text-slate-500">Hidden case</span>}
+                  {!test.pending && <span className="ml-auto text-slate-400">{test.percent}%</span>}
+                </header>
+                {test.pending && test.visible && (
+                  <div className="grid gap-2 p-2 md:grid-cols-2">
+                    <div>
+                      <div className="mb-1 text-[11px] text-slate-500">Expected</div>
+                      <VisibleText text={test.expected} />
+                    </div>
+                    <div>
+                      <div className="mb-1 text-[11px] text-slate-500">Stdin for this case</div>
+                      <VisibleText text={test.stdin} />
+                    </div>
+                  </div>
+                )}
+                {test.pending && !test.visible && (
+                  <p className="px-2 py-2 text-xs text-slate-500">Expected output stays hidden until you run.</p>
+                )}
+                {!test.pending && (
+                  <div className="space-y-2 p-2">
+                    {test.error && (
+                      <pre className="overflow-auto whitespace-pre-wrap rounded bg-rose-950/40 p-2 font-mono text-[12px] text-rose-100">
+                        {test.error}
+                      </pre>
+                    )}
+                    <div className="grid gap-2 md:grid-cols-2">
+                      <div>
+                        <div className="mb-1 text-[11px] text-slate-500">My output</div>
+                        <VisibleText text={test.output} />
+                      </div>
+                      <div>
+                        <div className="mb-1 text-[11px] text-slate-500">Expected</div>
+                        <VisibleText text={test.expected} />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1 text-[11px] text-slate-500">Character diff</div>
+                      <InlineDiff expected={test.expected} actual={test.output} />
+                    </div>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
