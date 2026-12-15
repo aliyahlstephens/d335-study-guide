@@ -6,7 +6,7 @@ import bank from "./data/questions.json";
 import CoverPage from "./components/CoverPage.jsx";
 import ExamResults from "./components/ExamResults.jsx";
 import { InlineDiff, VisibleText, matchPercent } from "./components/DiffView.jsx";
-import { pythonIsReady, runPythonCases } from "./runner.js";
+import { onPythonReady, preloadPython, pythonIsReady, runPythonCases } from "./runner.js";
 
 const STARTER = `# main.py
 # Match the output exactly, including spaces, capitalization, and newlines.
@@ -74,6 +74,12 @@ export default function App() {
   const [runError, setRunError] = useState("");
   const [consoleResult, setConsoleResult] = useState(null);
   const [testResults, setTestResults] = useState(null);
+
+  useEffect(() => {
+    const stop = onPythonReady(setRuntimeReady);
+    preloadPython().catch((error) => setRunError(error.message || String(error)));
+    return stop;
+  }, []);
 
   useEffect(() => {
     const stored = sessionStorage.getItem("d335-order");
@@ -144,7 +150,7 @@ export default function App() {
   }
 
   if (screen === "cover") {
-    return <CoverPage onStartExam={startExam} onPracticeTopic={openPractice} />;
+    return <CoverPage onStartExam={startExam} onPracticeTopic={openPractice} pythonReady={runtimeReady} />;
   }
 
   if (screen === "results") {
@@ -215,7 +221,6 @@ export default function App() {
     ];
     try {
       const results = await runPythonCases(code, cases);
-      setRuntimeReady(true);
       const [consoleCase, ...graded] = results;
       setConsoleResult(consoleCase);
       const gradedWithExpected = graded.map((result, index) => {
@@ -384,7 +389,7 @@ export default function App() {
             </span>
           )}
           <span className={`rounded px-2 py-1 ${runtimeReady ? "bg-emerald-900/50 text-emerald-200" : "bg-[#1b2836] text-slate-400"}`}>
-            {runtimeReady ? "Python ready" : "Python loads on first run"}
+            {runtimeReady ? "Python Ready" : "Loading Python..."}
           </span>
           <button
             className={`rounded px-2 py-1 ${teachOpen ? "bg-amber-700/80" : "border border-[#314052]"}`}
@@ -397,7 +402,16 @@ export default function App() {
             onClick={run}
             disabled={running}
           >
-            {running ? "Running…" : "Run code"}
+            {running && !runtimeReady ? (
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-emerald-950/30 border-t-emerald-950" />
+                Loading Python...
+              </span>
+            ) : running ? (
+              "Running…"
+            ) : (
+              "Run code"
+            )}
           </button>
         </div>
       </header>

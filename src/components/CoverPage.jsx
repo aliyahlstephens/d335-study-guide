@@ -1,10 +1,15 @@
-export default function CoverPage({ onStartExam, onPracticeTopic }) {
+export default function CoverPage({ onStartExam, onPracticeTopic, pythonReady }) {
   return (
     <div className="h-full overflow-auto bg-[#0c1016] text-[#e7edf5]">
       <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center px-6 py-16">
-        <p className="text-xs font-medium uppercase tracking-[0.22em] text-amber-200/80">
-          Western Governors University · D335
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-medium uppercase tracking-[0.22em] text-amber-200/80">
+            Western Governors University · D335
+          </p>
+          <span className={`rounded px-2 py-1 text-[11px] ${pythonReady ? "bg-emerald-900/50 text-emerald-200" : "bg-[#1b2836] text-slate-400"}`}>
+            {pythonReady ? "Python Ready" : "Loading Python..."}
+          </span>
+        </div>
         <h1 className="mt-3 text-4xl font-semibold tracking-tight text-white">
           Objective Assessment Practice Simulator
         </h1>

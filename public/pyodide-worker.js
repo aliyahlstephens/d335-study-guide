@@ -21,12 +21,11 @@ def run_case(code, lines, file_map):
         if name.endswith(".py"):
             mod = os.path.splitext(os.path.basename(name))[0]
             sys.modules.pop(mod, None)
-    iterator = iter(lines)
+    pending = list(lines)
     def _input(prompt=""):
-        try:
-            return next(iterator)
-        except StopIteration:
+        if not pending:
             raise EOFError("EOF when reading a line")
+        return pending.pop(0)
     buffer = io.StringIO()
     old_in, old_out, old_err = builtins.input, sys.stdout, sys.stderr
     builtins.input = _input
@@ -54,22 +53,57 @@ function splitStdin(text) {
   return parts;
 }
 
+function pyodideRoot() {
+  return new URL("pyodide/", self.location.href).href;
+}
+
 async function getPyodide() {
   if (!pyodidePromise) {
-    importScripts("/pyodide/pyodide.js");
-    pyodidePromise = loadPyodide({ indexURL: "/pyodide/" });
+    const root = pyodideRoot();
+    importScripts(new URL("pyodide.js", root).href);
+    pyodidePromise = loadPyodide({
+      indexURL: root,
+      stdin: () => {
+        throw new Error("EOF when reading a line");
+      },
+    });
   }
   return pyodidePromise;
 }
 
+async function ensureRunner(pyodide) {
+  if (!runnerReady) {
+    await pyodide.runPythonAsync(RUNNER);
+    runnerReady = true;
+  }
+}
+
 self.onmessage = async (event) => {
-  const { id, code, cases } = event.data;
+  const message = event.data || {};
+  const { type, id, code, cases } = message;
+  if (type === "init") {
+    try {
+      const pyodide = await getPyodide();
+      await ensureRunner(pyodide);
+      self.postMessage({ type: "ready", id, ok: true });
+    } catch (error) {
+      pyodidePromise = null;
+      runnerReady = false;
+      self.postMessage({
+        type: "ready",
+        id,
+        ok: false,
+        error: error && error.stack ? String(error.stack) : String(error),
+      });
+    }
+    return;
+  }
+
+  if (type !== "run") return;
+
   try {
     const pyodide = await getPyodide();
-    if (!runnerReady) {
-      await pyodide.runPythonAsync(RUNNER);
-      runnerReady = true;
-    }
+    await ensureRunner(pyodide);
     const results = [];
     for (const test of cases) {
       const payload = JSON.stringify({
@@ -78,15 +112,18 @@ self.onmessage = async (event) => {
         files: test.files || {},
       });
       pyodide.globals.set("payload", payload);
-      const encoded = pyodide.runPython("run_case_json(payload)");
+      self.postMessage({ type: "exec-start", id });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const encoded = await pyodide.runPythonAsync("run_case_json(payload)");
       results.push({
         name: test.name,
         ...JSON.parse(encoded),
       });
     }
-    self.postMessage({ id, ok: true, results });
+    self.postMessage({ type: "result", id, ok: true, results });
   } catch (error) {
     self.postMessage({
+      type: "result",
       id,
       ok: false,
       error: error && error.stack ? String(error.stack) : String(error),
