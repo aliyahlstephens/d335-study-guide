@@ -2,13 +2,23 @@ let pyodidePromise = null;
 let runnerReady = false;
 
 const RUNNER = `
-import sys, io, builtins, os, traceback, json
+import sys, io, builtins, os, traceback, json, pydoc
 
 WORK = "/home/pyodide"
 os.makedirs(WORK, exist_ok=True)
 os.chdir(WORK)
 if WORK not in sys.path:
     sys.path.insert(0, WORK)
+
+pydoc.pager = pydoc.plainpager
+
+def _sandbox_help(*args):
+    if len(args) != 1:
+        print("Tip: Pass a function, type, or module inside help() — for example: help(open), help(str.split), or import csv; help(csv).")
+        return
+    pydoc.help(args[0])
+
+builtins.help = _sandbox_help
 
 def run_case(code, lines, file_map):
     os.chdir(WORK)

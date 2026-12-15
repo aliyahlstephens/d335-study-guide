@@ -452,12 +452,43 @@ print(f"{{age}} {animal} years is equivalent to {{human}} in human years")  # Ag
 """
 
 
-def age_module(function: str, ratio: int) -> str:
+def age_module(function: str, ratio: int, animal: str) -> str:
     return (
+        f'"""Convert a {animal} age into the equivalent number of human years."""\n'
+        "\n"
         f"def {function}(age):\n"
-        f"    human_years = age * {ratio}  # One animal year equals {ratio} human years\n"
-        f"    return human_years  # Hand this number back to the program that imported the function\n"
+        f'    """Return how many human years equal this {animal} age.\n'
+        "\n"
+        f"    age: whole number of {animal} years.\n"
+        f"    One {animal} year equals {ratio} human years.\n"
+        '    """\n'
+        f"    human_years = age * {ratio}\n"
+        "    return human_years\n"
     )
+
+
+def help_tips(archetype: int, files: dict[str, str]) -> list[str]:
+    if archetype == 15:
+        modules = [name[:-3] for name in files if name.endswith(".py")]
+        module = modules[0] if modules else "pigAge"
+        return [f"import {module}", f"help({module})"]
+    tips = {
+        1: ["help(int)", "help(float)"],
+        2: ["help(int)"],
+        3: ["help(list)", "help(type)"],
+        4: ["help(int)", "help(float)"],
+        5: ["help(int)", "help(float)", "help(str)"],
+        6: ["help(str.strip)", "help(str)"],
+        7: ["help(list)"],
+        8: ["help(ValueError)", "help(IndexError)"],
+        9: ["help(int)"],
+        10: ["help(dict.get)", "help(dict)"],
+        11: ["help(dict.get)", "help(dict)"],
+        12: ["help(open)", "help(str.strip)"],
+        13: ["import csv", "help(csv.reader)"],
+        14: ["import math", "help(math.factorial)"],
+    }
+    return tips[archetype]
 
 # ---------------------------------------------------------------------------
 # Question assembly
@@ -504,6 +535,7 @@ def q(
         "blueprint": blueprint,
         "gotchas": gotchas,
         "cousin": cousin,
+        "helpTips": help_tips(archetype, files),
         "files": [{"name": name, "content": content} for name, content in files.items()],
         "stdin": visible["stdin"],
         "tests": packed_tests,
@@ -1620,7 +1652,7 @@ def build_ages() -> list[dict]:
     built = []
     for index, (module, function, animal, ratio, sample) in enumerate(scenarios, start=1):
         filename = f"{module}.py"
-        module_code = age_module(function, ratio)
+        module_code = age_module(function, ratio, animal)
         prompt = f"""
 Practice Lab 30.15 pattern. {animal.title()} age {index}.
 

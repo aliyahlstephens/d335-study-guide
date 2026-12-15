@@ -131,6 +131,24 @@ export default function CoverPage({
                 </li>
               </ul>
             </section>
+            <section>
+              <h2 className="font-medium text-slate-100">Built-in help(...) documentation (allowed on the real OA)</h2>
+              <p className="mt-1">
+                On the actual WGU D335 exam you are not required to memorize every method or file
+                mode. Instead of opening a hint, type help(object) at the top of main.py and click
+                Run code. The official Python documentation prints in the console.
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                <li><span className="font-mono text-sky-100">help(open)</span> — check file modes ('r', 'w', 'a')</li>
+                <li><span className="font-mono text-sky-100">help(str.split)</span> or <span className="font-mono text-sky-100">help(dict.get)</span> — check a specific method</li>
+                <li><span className="font-mono text-sky-100">help(str)</span>, <span className="font-mono text-sky-100">help(list)</span>, or <span className="font-mono text-sky-100">help(dict)</span> — browse all methods for a data type</li>
+                <li><span className="font-mono text-sky-100">import csv</span> then <span className="font-mono text-sky-100">help(csv.reader)</span>, or <span className="font-mono text-sky-100">import &lt;module&gt;; help(&lt;module&gt;)</span> — inspect modules and functions</li>
+              </ul>
+              <p className="mt-2">
+                Delete or comment out the help(...) line once you have the syntax you need. If you
+                leave it in, that documentation is part of your output and the diff check will fail.
+              </p>
+            </section>
           </div>
         </details>
       </div>

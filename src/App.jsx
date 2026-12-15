@@ -776,6 +776,13 @@ export default function App() {
             </ul>
             <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">Chapter 29 cousin</h3>
             <p className="mt-1 text-[13px] leading-5 text-slate-300">{question.cousin}</p>
+            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-sky-200/90">OA help() Lookup Tip</h3>
+            <div className="mt-1 rounded border border-sky-900/60 bg-sky-950/40 px-2 py-2">
+              <p className="text-[13px] leading-5 text-slate-200">
+                Type this in main.py and click Run to view official Python docs (delete before submitting):
+              </p>
+              <pre className="mt-2 overflow-auto font-mono text-[12px] leading-5 text-sky-100">{(question.helpTips || []).join("\n")}</pre>
+            </div>
           </aside>
         )}
       </div>
